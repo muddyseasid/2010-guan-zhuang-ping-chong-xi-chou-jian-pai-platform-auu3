@@ -24,6 +24,16 @@ def test_late_revision_does_not_hide_received(sample, bench):
     assert diagnostics[0]['reason'] == '收单晚于截点'
 
 
+def test_observation_after_cutoff_never_enters_shift(sample, bench):
+    # 晚于截点的观测即使已收单也不进入本班
+    point = bench.cutoff + timedelta(minutes=1)
+    late = dict(sample, observed=point.isoformat(),
+                received=(point + timedelta(minutes=5)).isoformat())
+    rows, diagnostics = service.snapshot([late], bench.cutoff)
+    assert rows == []
+    assert diagnostics[0]['reason'] == '观测晚于截点'
+
+
 def test_explicit_revision_replaces_previous(sample, bench):
     rows, _ = service.snapshot([dict(sample, revision=3), sample], bench.cutoff)
     assert rows[0].revision == 3

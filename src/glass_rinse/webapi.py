@@ -9,8 +9,10 @@ from pydantic import BaseModel
 
 from .settings import SPEC
 from .workbench import Workbench
-from .quality_dockets.records import Missing, WriteConflict, export_plan
+from .quality_dockets.records import Missing, Stale, WriteConflict, export_plan
 from .quality_dockets.service import Register
+from .shift_handoff.domain import BackfillError, incomplete_groups
+from .shift_handoff.service import HandoffRegister
 
 
 class Preview(BaseModel):
@@ -24,6 +26,21 @@ class Issue(Preview):
     operator: str
 
 
+class Backfill(BaseModel):
+    ticket: str
+    units: int
+    observed: str | None = None
+    operator: str
+    idem: str
+
+
+class CloseShift(BaseModel):
+    operator: str
+    expected_receipt: str | None = None
+    capacity: int | None = None
+    limit: float | None = None
+
+
 @lru_cache(maxsize=1)
 def work():
     return Workbench.fixture()
@@ -32,6 +49,11 @@ def work():
 def register():
     location = Path(os.environ.get('APP_STATE', '.state')) / 'receipts.sqlite3'
     return Register(location)
+
+
+def handoffs():
+    location = Path(os.environ.get('APP_STATE', '.state')) / 'receipts.sqlite3'
+    return HandoffRegister(location)
 
 
 def prepared(capacity=None, limit=None):
@@ -123,3 +145,54 @@ def receipt(fingerprint: str):
     except Missing as exc:
         raise HTTPException(404, str(exc)) from exc
     return {'receipt': result.brief(), 'plan': result.plan}
+
+
+@app.post('/api/execution/backfill')
+def execution_backfill(request: Backfill):
+    try:
+        entry, created = handoffs().backfill(
+            request.ticket, request.units, request.observed, request.operator, request.idem)
+    except BackfillError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ValueError, LookupError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {'created': created, 'entry': entry.__dict__}
+
+
+@app.get('/api/execution')
+def execution_overview():
+    try:
+        receipt, summary, entries = handoffs().execution()
+    except Missing as exc:
+        raise HTTPException(404, str(exc)) from exc
+    return {'receipt': receipt.fingerprint, 'cutoff': summary.cutoff,
+            'issued_units': summary.issued_units, 'done_units': summary.done_units,
+            'remaining_units': summary.remaining_units, 'sealed': summary.sealed,
+            'open_groups': {group: sorted(tickets) for group, tickets in
+                            incomplete_groups(summary).items()},
+            'by_ticket': [{**item.__dict__, 'remaining': item.remaining}
+                          for item in summary.by_ticket.values()],
+            'backfills': [entry.__dict__ for entry in entries]}
+
+
+@app.post('/api/handoff/close')
+def handoff_close(request: CloseShift):
+    bench = work()
+    try:
+        report, created = handoffs().close_shift(
+            bench, request.operator, request.expected_receipt)
+        plan, fingerprint = bench.next_shift_plan(
+            report, request.capacity, request.limit)
+    except Stale as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except BackfillError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (ValueError, Missing, LookupError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return {'created': created, 'report': report, 'next_plan': plan,
+            'next_fingerprint': fingerprint}
+
+
+@app.get('/api/handoff')
+def handoff_history():
+    return {'items': handoffs().history_handoffs()}

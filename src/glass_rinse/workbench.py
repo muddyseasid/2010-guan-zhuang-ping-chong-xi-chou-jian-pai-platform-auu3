@@ -27,7 +27,7 @@ class Workbench:
     def fixture(cls):
         return cls(read_fixture())
 
-    def preview(self, capacity=None, limit=None):
+    def preview(self, capacity=None, limit=None, reservation=None):
         capacity = SPEC['capacity'] if capacity is None else capacity
         limit = SPEC['limit'] if limit is None else limit
         if type(capacity) is not int or not 0 <= capacity <= 1000:
@@ -36,12 +36,15 @@ class Workbench:
             raise ValueError('业务阈值须为有限非负数')
         if SPEC['kind'] == 'probability' and limit > 1:
             raise ValueError('概率阈值不得大于 1')
-        result = assemble(self.split.pending, self.model, capacity, float(limit), self.slack)
+        result = assemble(self.split.pending, self.model, capacity, float(limit), self.slack,
+                          reservation=reservation)
         units = sum(row['units'] for row in result)
+        carried = sum(row['units'] for row in result if row.get('carried'))
         overhead = 2 * len({row['group'] for row in result if row['units']}) if SPEC['code'] == '2013' else 0
         plan = {'name': SPEC['name'], 'algorithm': SPEC['algorithm'], 'target': SPEC['target'], 'unit': SPEC['unit'],
                 'cutoff': self.cutoff.isoformat(), 'source_hash': self.source_hash, 'audit': self.audit,
-                'capacity': capacity, 'limit': float(limit), 'allocated': units, 'overhead': overhead, 'resource_use': units + overhead,
+                'capacity': capacity, 'limit': float(limit), 'allocated': units, 'carried': carried,
+                'overhead': overhead, 'resource_use': units + overhead,
                 'quarantined': len(self.exceptions), 'rows': result}
         return plan, signature(plan)
 
@@ -58,6 +61,18 @@ class Workbench:
         usual, _ = self.preview()
         adjusted, fingerprint = self.preview(capacity, limit)
         return {'fingerprint': fingerprint, 'comparison': compare(usual, adjusted)}
+
+    def next_shift_plan(self, report, capacity=None, limit=None):
+        """依据交班封账报告形成接班排台：继续占用的单位先锁定，
+        复核与释放单位不占额度，其余资源按新班证据重新竞争。"""
+        if report['next_cutoff'] != self.cutoff.isoformat():
+            raise ValueError('接班工作台截点与封账报告不一致')
+        limit = report.get('limit', limit)
+        plan, fingerprint = self.preview(capacity, limit, reservation=report['reservation'])
+        plan['handoff_receipt'] = report['receipt']
+        plan['handoff_sealed'] = report['sealed']
+        plan['carry'] = report['carry']
+        return plan, fingerprint
 
     def data_profile(self):
         return {'accepted': len(self.rows), 'excluded': self.exceptions, 'cutoff': self.cutoff.isoformat(),

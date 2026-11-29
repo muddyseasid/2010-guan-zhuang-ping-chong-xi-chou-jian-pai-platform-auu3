@@ -84,6 +84,9 @@ def snapshot(rows, cutoff):
         except (ValueError, TypeError, KeyError, OverflowError) as exc:
             diagnostics.append({'line': line, 'reason': '无效证据', 'detail': str(exc)})
             continue
+        if row.observed > cutoff:
+            diagnostics.append({'ticket': row.ticket, 'reason': '观测晚于截点'})
+            continue
         if row.received > cutoff:
             diagnostics.append({'ticket': row.ticket, 'reason': '收单晚于截点'})
             continue

@@ -154,4 +154,79 @@ function regionGraphic(rows) {
   const repeats = selected.filter((row) => row.route.includes('双样')).length;
   return element('span', `水样复核 ${repeats} 批`, 'plot-value');
 }
-preview(true);
+
+const actionText = {continue: '继续占用', review: '退回复核', release: '释放'};
+async function loadExecution() {
+  const root = byId('execution');
+  try {
+    const data = await request('/api/execution');
+    root.replaceChildren();
+    root.append(element('p', `签发 ${data.issued_units} · 实做 ${data.done_units} · 未执行 ${data.remaining_units} · ${data.sealed ? '已封账' : '未完成交班'}`));
+    const table = element('table');
+    const head = element('thead');
+    const headRow = element('tr');
+    for (const name of ['上瓶批号', '签发', '实做', '未执行']) headRow.append(element('th', name));
+    head.append(headRow);
+    table.append(head);
+    const body = element('tbody');
+    for (const row of data.by_ticket.filter((item) => item.issued > 0)) {
+      const tr = element('tr');
+      tr.append(element('td', row.ticket), element('td', String(row.issued)),
+        element('td', String(row.done)), element('td', String(row.remaining)));
+      body.append(tr);
+    }
+    table.append(body);
+    root.append(table);
+    if (Object.keys(data.open_groups).length) {
+      root.append(element('p', `未完成上瓶组：${Object.entries(data.open_groups).map(([group, tickets]) => `${group}（${tickets.join('、')}）`).join('；')}`));
+    }
+  } catch (error) {
+    root.replaceChildren(element('p', error.message));
+  }
+}
+byId('backfill').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const payload = {
+    ticket: byId('bf-ticket').value.trim(),
+    units: Number(byId('bf-units').value),
+    observed: byId('bf-observed').value || null,
+    operator: byId('bf-operator').value.trim(),
+    idem: byId('bf-idem').value.trim(),
+  };
+  try {
+    const data = await request('/api/execution/backfill', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+    byId('handoff-status').textContent = data.created ? `已回填 ${payload.ticket} ${payload.units} 个实做` : '幂等键重复，未新增实做数';
+    event.target.reset();
+    loadExecution();
+  } catch (error) {
+    byId('handoff-status').textContent = error.message;
+  }
+});
+byId('close').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const data = await request('/api/handoff/close', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({operator: byId('close-operator').value.trim()}),
+    });
+    const {report, next_plan: nextPlan} = data;
+    const lines = [
+      `${report.sealed ? '封账完成' : '未完成交班'} · 未执行 ${report.remaining_units} · 接班预留 ${nextPlan.carried}`,
+      ...report.carry.map((item) => {
+        const tag = element('span', actionText[item.action], `tag ${item.action}`);
+        const line = element('p');
+        line.append(tag, document.createTextNode(`${item.ticket} ${item.remaining} 个 · ${item.reason}`));
+        return line;
+      }),
+    ];
+    const root = byId('handoff-status');
+    root.replaceChildren(element('strong', lines.shift()), ...lines);
+    current = {...current, plan: nextPlan};
+    tickets();
+    zones();
+    loadExecution();
+  } catch (error) {
+    byId('handoff-status').textContent = error.message;
+  }
+});
+preview(true).then(loadExecution);

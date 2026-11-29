@@ -20,5 +20,6 @@ docker compose exec -T app python -m glass_rinse.cli export
 - 抽检名额按清洗头缺口优先且区分回水异常。
 - 在预览中检查复核卡、模型留出验证和已安排数量。签发须传该预览指纹以及当前签发指纹。重复签发回读原凭证，旧版本与并行写入发生冲突时保留最新记录。
 - `GET /api/profile` 查看隔离记录，`GET /api/model/audit` 查看训练与留出验证，`GET /api/tickets/{ticket}` 回查观测源。`GET /api/plan` 预览，`POST /api/plan/issue` 签发。`GET /api/export` 下载清单，`GET /api/compare?capacity=0` 回读额度变更在各区域的调入调出。单据依据显示测量扰动对预测的影响。
+- 签发后用 `POST /api/execution/backfill` 回填现场实做（幂等键去重，只认已签发单位，累计不超签发安排，晚于截点的观测拒绝），`GET /api/execution` 查看实做与未执行数。班末 `POST /api/handoff/close` 封账并返回接班排台：未做完的单位按证据有效性与复验风险裁定继续占用、退回复核或释放，`GET /api/handoff` 回查历次封账报告。
 
 [业务契约](docs/SPEC.md) · [模块与测试](docs/DEPTH.md) · [交班与回放](docs/OPERATIONS.md)
