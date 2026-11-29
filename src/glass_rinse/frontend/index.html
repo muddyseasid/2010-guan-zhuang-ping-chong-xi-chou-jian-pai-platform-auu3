@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>灌装瓶冲洗抽检排台</title><link rel="stylesheet" href="/static/theme.css"><script src="/static/work.js" defer></script></head>
+<body><div class="page-body"><header class="masthead"><div><small>生产化验 / 当班取样</small><h1>灌装瓶冲洗抽检排台</h1></div><p id="head" aria-label="值班截点"></p></header>
+<main class="workspace">
+<section class="scene panel" aria-labelledby="map-title"><h2 id="map-title">冲洗采样清单</h2><p id="summary" aria-live="polite">正在载入交班数据</p><div id="viz"></div></section>
+<section class="panel controls" aria-labelledby="plan-title"><h2 id="plan-title">调整班次计划</h2>
+<form id="preview"><label class="field">采样名额<input id="capacity" type="number" min="0" max="1000" required></label><label class="field">冲洗复验风险阈值<input id="limit" type="number" min="0" step="any" required></label><button class="action">重算</button></form>
+<form id="issue" class="actionbar"><label class="field">签发人<input id="operator" name="operator" maxlength="40" required></label><button id="publish" class="action" disabled>签发</button><a id="export" href="/api/export">导出 CSV</a></form><div id="status" role="status"></div></section>
+<section class="panel audit" aria-labelledby="audit-title"><h2 id="audit-title">高斯朴素贝叶斯 · 留出验证</h2><dl id="audit" class="stats"></dl></section>
+<section class="panel rows" aria-labelledby="ticket-title"><h2 id="ticket-title">上瓶批号清单</h2><div class="filterline"><label for="zone">区域</label><select id="zone"><option value="">全部</option></select><label for="stage">状态</label><select id="stage"><option value="">全部</option><option>已安排</option><option>已分流</option><option>复核</option><option>等候</option><option>观察</option></select></div><ul id="tickets" class="tickets"></ul><p id="count" class="secondary"></p><button id="more" type="button" class="action secondary" hidden>加载更多单据</button></section>
+<aside class="panel evidence" aria-labelledby="evidence-title"><h2 id="evidence-title">上瓶批号依据</h2><div id="ticket-detail" aria-live="polite"><p>选择单据查看现场读数和判定依据。</p></div></aside>
+</main></div></body></html>

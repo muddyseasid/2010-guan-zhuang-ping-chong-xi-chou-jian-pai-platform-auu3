@@ -1,0 +1,1 @@
+"""Shift probability domain."""

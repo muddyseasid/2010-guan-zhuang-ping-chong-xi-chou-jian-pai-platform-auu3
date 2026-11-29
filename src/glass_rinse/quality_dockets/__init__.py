@@ -1,0 +1,1 @@
+"""Quality dockets domain."""
